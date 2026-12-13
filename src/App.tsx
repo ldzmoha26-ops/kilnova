@@ -77,7 +77,7 @@ function resolvePageFromLocation(): AppPage {
 
 export default function App() {
   const [page, setPage] = useState<AppPage>(() => resolvePageFromLocation());
-  const [homeNavActive, setHomeNavActive] = useState<'home' | 'features' | 'contact'>('home');
+  const [homeNavActive, setHomeNavActive] = useState<'home' | 'features'>('home');
   const [authOpen, setAuthOpen] = useState(false);
   const [authInitialRole, setAuthInitialRole] = useState<UserRole>('operator');
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
@@ -141,11 +141,8 @@ export default function App() {
   useEffect(() => {
     if (page !== 'home') return;
     const onScroll = () => {
-      const contactEl = document.getElementById('contact');
       const featuresEl = document.getElementById('features');
-      if (contactEl && contactEl.getBoundingClientRect().top <= window.innerHeight * 0.45) {
-        setHomeNavActive('contact');
-      } else if (featuresEl && featuresEl.getBoundingClientRect().top <= window.innerHeight * 0.45) {
+      if (featuresEl && featuresEl.getBoundingClientRect().top <= window.innerHeight * 0.45) {
         setHomeNavActive('features');
       } else {
         setHomeNavActive('home');
@@ -155,7 +152,7 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, [page]);
 
-  const navigateToPage = useCallback((nextPage: AppPage, anchor?: 'features' | 'contact') => {
+  const navigateToPage = useCallback((nextPage: AppPage, anchor?: 'features') => {
     setPage(nextPage);
     const targetHash =
       nextPage === 'operator'
@@ -197,8 +194,6 @@ export default function App() {
         navigateToPage('manual-fallback');
       } else if (tab === 'features') {
         navigateToPage('home', 'features');
-      } else if (tab === 'contact') {
-        navigateToPage('home', 'contact');
       } else {
         navigateToPage('home');
       }

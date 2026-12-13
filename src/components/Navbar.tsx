@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { LogOut, Menu, X } from 'lucide-react';
 import type { AuthenticatedUser } from '../utils/authValidation';
 
-export type PublicNavTab = 'home' | 'features' | 'contact';
+export type PublicNavTab = 'home' | 'features';
 export type ScadaNavTab = 'operator' | 'supervisor' | 'system-health' | 'manual-fallback';
 export type NavTab = PublicNavTab | ScadaNavTab;
 
@@ -19,7 +19,6 @@ interface NavbarProps {
 const PUBLIC_NAV_ITEMS: readonly { id: PublicNavTab; label: string; href: string }[] = [
   { id: 'home', label: 'Home', href: '#/' },
   { id: 'features', label: 'Features', href: '#/#features' },
-  { id: 'contact', label: 'Contact Us', href: '#/#contact' },
 ];
 
 const SCADA_NAV_ITEMS: readonly { id: ScadaNavTab; label: string; href: string }[] = [
