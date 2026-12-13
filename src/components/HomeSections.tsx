@@ -602,16 +602,21 @@ export function HomeSections({
       <footer className="border-t border-[#1E293B] bg-[#0B0C0D] px-6 py-10 text-white lg:px-12">
         <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
           <div>
-            <div className="flex items-center gap-2.5">
+            <a
+              href="#/"
+              onClick={(e) => {
+                e.preventDefault();
+                onScrollTop();
+              }}
+              className="inline-flex items-center rounded-md py-1 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3B82F6]"
+            >
               <img
-                src="/assets/kilnova-logo-dark.png"
+                src="/assets/aistudio/kilnova_logo_white.png"
                 alt="KILNOVA rotary kiln mark"
                 className="h-6 w-auto object-contain"
               />
-              <p className="font-display text-sm font-semibold tracking-[0.22em] text-white">
-                KILNOVA
-              </p>
-            </div>
+              <span className="sr-only">KILNOVA</span>
+            </a>
             <p className="mt-1.5 text-xs text-[#94A3B8]">
               Industrial Intelligence for Dry-Process Rotary Cement Kiln Operations (SCAEK · ByteCraft GEW 2026).
             </p>

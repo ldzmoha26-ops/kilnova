@@ -4,6 +4,12 @@ import {
   INITIAL_TECHNICAL_DOCUMENTS,
   SYNTHETIC_DEMO_INCIDENTS,
 } from './knowledgeCorpus.ts';
+import {
+  OPENROUTER_FALLBACK_MODEL,
+  callOpenRouterFallback,
+  type OpenRouterFallbackRequest,
+  type OpenRouterFallbackResult,
+} from './openRouterFallback.ts';
 import type {
   AssistantLanguage,
   DocumentChunk,
@@ -252,17 +258,24 @@ export function buildParameterRegistryChunks(
   return chunks;
 }
 
+export interface KilnovaRagEngineOptions {
+  openRouterApiKey?: string;
+  openRouterCaller?: (req: OpenRouterFallbackRequest) => Promise<OpenRouterFallbackResult>;
+}
+
 export class KilnovaRagEngine {
   private documents: KnowledgeDocument[] = [];
   private incidents: HistoricalIncidentRecord[] = [];
   private parameters: EquipmentParameterEntry[] = [...EQUIPMENT_PARAMETER_REGISTRY];
   private chunks: DocumentChunk[] = [];
   private ai: GoogleGenAI | null = null;
+  private openRouterApiKey: string | undefined;
+  private openRouterCaller: (req: OpenRouterFallbackRequest) => Promise<OpenRouterFallbackResult>;
   private embeddingsHydrated = false;
   private embeddingsInFlight: Promise<boolean> | null = null;
   private embeddingsBackoffUntil = 0;
 
-  constructor(apiKey?: string) {
+  constructor(apiKey?: string, options?: KilnovaRagEngineOptions) {
     const key = apiKey ?? process.env.GEMINI_API_KEY;
     if (key) {
       this.ai = new GoogleGenAI({
@@ -274,6 +287,11 @@ export class KilnovaRagEngine {
         },
       });
     }
+    this.openRouterApiKey =
+      options && 'openRouterApiKey' in options
+        ? options.openRouterApiKey
+        : process.env.OPENROUTER_API_KEY;
+    this.openRouterCaller = options?.openRouterCaller ?? callOpenRouterFallback;
     this.seedInitialCorpus();
   }
 
@@ -548,8 +566,10 @@ export class KilnovaRagEngine {
   }
 
   public async query(req: RagQueryRequest): Promise<RagQueryResponse> {
-    if (!this.ai) {
-      throw new Error('GEMINI_API_KEY is not configured on the server.');
+    if (!this.ai && !this.openRouterApiKey) {
+      throw new Error(
+        'Neither GEMINI_API_KEY nor OPENROUTER_API_KEY is configured on the server.'
+      );
     }
 
     const question = req.question.trim();
@@ -578,39 +598,66 @@ export class KilnovaRagEngine {
     let usedModel = GENERATION_MODEL;
     let lastErr: unknown;
 
-    for (const modelName of candidateModels) {
-      try {
-        const response = await this.withTimeout(
-          this.ai.models.generateContent({
-            model: modelName,
-            contents: userPrompt,
-            config: {
-              systemInstruction,
-              temperature: 0.2,
-              ...(modelName === GENERATION_MODEL
-                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-                : {}),
-            },
-          }),
-          15000,
-          `generateContent(${modelName})`
-        );
-        const text = response.text?.trim();
-        if (text) {
-          answer = text;
-          usedModel = modelName;
-          break;
+    if (this.ai) {
+      for (const modelName of candidateModels) {
+        try {
+          const response = await this.withTimeout(
+            this.ai.models.generateContent({
+              model: modelName,
+              contents: userPrompt,
+              config: {
+                systemInstruction,
+                temperature: 0.2,
+                ...(modelName === GENERATION_MODEL
+                  ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                  : {}),
+              },
+            }),
+            10000,
+            `generateContent(${modelName})`
+          );
+          const text = response.text?.trim();
+          if (text) {
+            answer = text;
+            usedModel = modelName;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          console.warn(`Gemini model ${modelName} error, attempting fallback if available:`, err);
+          if (/API_KEY_INVALID|API key not valid|401|403|PERMISSION_DENIED/i.test(msg)) {
+            break;
+          }
         }
-      } catch (err) {
-        lastErr = err;
-        console.warn(`Gemini model ${modelName} error, attempting fallback if available:`, err);
+      }
+    }
+
+    // Router fallback: if Gemini is unavailable or all Gemini models fail, route to OpenRouter (meta/muse-ember-1.1)
+    if (!answer && this.openRouterApiKey) {
+      try {
+        console.warn(
+          `Routing KILNOVA RAG query to OpenRouter fallback model (${OPENROUTER_FALLBACK_MODEL}).`
+        );
+        const orResult = await this.openRouterCaller({
+          apiKey: this.openRouterApiKey,
+          systemInstruction,
+          userPrompt,
+          temperature: 0.2,
+          timeoutMs: 18000,
+        });
+        answer = orResult.answer;
+        usedModel = orResult.model;
+      } catch (orErr) {
+        lastErr = orErr;
+        console.warn(`OpenRouter fallback (${OPENROUTER_FALLBACK_MODEL}) failed:`, orErr);
       }
     }
 
     if (!answer) {
       throw lastErr instanceof Error
         ? lastErr
-        : new Error('Gemini generation failed across configured models.');
+        : new Error('AI generation failed across configured Gemini and OpenRouter models.');
     }
 
     return {

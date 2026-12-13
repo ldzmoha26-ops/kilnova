@@ -100,3 +100,82 @@ test('KilnovaRagEngine dynamically indexes newly added technical documents and i
     'Expected newly ingested doc/incident to be immediately retrievable'
   );
 });
+
+test('callOpenRouterFallback posts meta/muse-ember-1.1 chat completion and parses assistant reply', async () => {
+  const { callOpenRouterFallback, OPENROUTER_CHAT_COMPLETIONS_URL, OPENROUTER_FALLBACK_MODEL } =
+    await import('./openRouterFallback');
+
+  let capturedUrl = '';
+  let capturedAuth = '';
+  let capturedBody: Record<string, unknown> = {};
+
+  const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    capturedUrl = String(input);
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    capturedAuth = headers.Authorization;
+    capturedBody = JSON.parse(String(init?.body ?? '{}'));
+    return new Response(
+      JSON.stringify({
+        id: 'gen-test-123',
+        choices: [{ message: { role: 'assistant', content: 'Configured shell limit is 370 °C.' } }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }) as typeof fetch;
+
+  const result = await callOpenRouterFallback({
+    apiKey: 'sk-or-test-key',
+    systemInstruction: 'System rule: 370 °C limit',
+    userPrompt: 'What is the limit?',
+    fetchImpl: mockFetch,
+  });
+
+  assert.equal(capturedUrl, OPENROUTER_CHAT_COMPLETIONS_URL);
+  assert.equal(capturedAuth, 'Bearer sk-or-test-key');
+  assert.equal(capturedBody.model, OPENROUTER_FALLBACK_MODEL);
+  assert.equal(result.model, 'meta/muse-ember-1.1');
+  assert.equal(result.answer, 'Configured shell limit is 370 °C.');
+});
+
+test('callOpenRouterFallback surfaces OpenRouter API error status cleanly', async () => {
+  const { callOpenRouterFallback } = await import('./openRouterFallback');
+  const mockFetch = (async () =>
+    new Response(
+      JSON.stringify({ error: { code: 429, message: 'Rate limited upstream' } }),
+      { status: 429, headers: { 'Content-Type': 'application/json' } }
+    )) as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      callOpenRouterFallback({
+        apiKey: 'sk-or-test-key',
+        systemInstruction: 'sys',
+        userPrompt: 'usr',
+        fetchImpl: mockFetch,
+      }),
+    /HTTP 429: Rate limited upstream/
+  );
+});
+
+test('KilnovaRagEngine routes to OpenRouter meta/muse-ember-1.1 when Gemini is unavailable or fails', async () => {
+  const engine = new KilnovaRagEngine('', {
+    openRouterApiKey: 'sk-or-test-key',
+    openRouterCaller: async (req) => {
+      assert.ok(req.userPrompt.includes('370'));
+      return {
+        answer: 'Advisor summary: Shell Ring B-04 threshold is 370 °C (CAS-2026-081).',
+        model: 'meta/muse-ember-1.1',
+      };
+    },
+  });
+
+  const res = await engine.query({
+    question: 'What is the 370 C limit on Ring B-04?',
+    collectionFilter: 'all',
+  });
+
+  assert.equal(res.model, 'meta/muse-ember-1.1');
+  assert.ok(res.answer.includes('370 °C'));
+  assert.ok(res.citations.length > 0);
+});
+

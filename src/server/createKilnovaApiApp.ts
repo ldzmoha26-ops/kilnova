@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express, { type Express } from 'express';
 import { KilnovaRagEngine } from '../rag/vectorEngine.ts';
+import { OPENROUTER_FALLBACK_MODEL } from '../rag/openRouterFallback.ts';
 import {
   GEMINI_STT_MODEL,
   GEMINI_TTS_MODEL,
@@ -34,7 +35,9 @@ let sharedRagEngine: KilnovaRagEngine | null = null;
 
 function getRagEngine(): KilnovaRagEngine {
   if (!sharedRagEngine) {
-    sharedRagEngine = new KilnovaRagEngine(process.env.GEMINI_API_KEY);
+    sharedRagEngine = new KilnovaRagEngine(process.env.GEMINI_API_KEY, {
+      openRouterApiKey: process.env.OPENROUTER_API_KEY,
+    });
   }
   return sharedRagEngine;
 }
@@ -82,6 +85,7 @@ export function createKilnovaApiApp(options?: CreateKilnovaApiAppOptions): Kilno
   // Health endpoint (exposes capability flags only — never secrets)
   app.get('/api/health', (_req, res) => {
     const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY);
+    const hasOpenRouterKey = Boolean(process.env.OPENROUTER_API_KEY);
     res.json({
       status: 'ok',
       service: 'kilnova-scada-rag',
@@ -100,6 +104,8 @@ export function createKilnovaApiApp(options?: CreateKilnovaApiAppOptions): Kilno
       liveVoiceSupported: !isServerless,
       liveVoiceConfigured: !isServerless && hasGeminiKey,
       standardVoiceConfigured: hasGeminiKey,
+      openRouterFallbackModel: OPENROUTER_FALLBACK_MODEL,
+      openRouterFallbackConfigured: hasOpenRouterKey,
     });
   });
 

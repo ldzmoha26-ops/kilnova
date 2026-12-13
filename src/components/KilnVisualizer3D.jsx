@@ -1849,10 +1849,46 @@ export function KilnVisualizer3D({
   const [xrayShell, setXrayShell] = useState(false);
   const [selectedPart, setSelectedPart] = useState(null);
   const [selectedZoneIdx, setSelectedZoneIdx] = useState(14); // Ring B-04 default
-  const [dockOpen, setDockOpen] = useState(true);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false
+  );
+  const [dockOpen, setDockOpen] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? !window.matchMedia('(max-width: 767px)').matches
+      : true
+  );
   const [isRunning, setIsRunning] = useState(true);
   const [manualShellOverrideC, setManualShellOverrideC] = useState(null);
   const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const syncViewport = (matches) => {
+      setIsMobileViewport(matches);
+      if (!matches) {
+        setDockOpen(true);
+      } else if (!expanded) {
+        setDockOpen(false);
+      }
+    };
+    const onChange = (e) => syncViewport(e.matches);
+    syncViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [expanded]);
+
+  const toggleExpanded = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      if (isMobileViewport) {
+        setDockOpen(next);
+      }
+      return next;
+    });
+  };
 
   const effectiveScenario = externalScenario || scenario;
   const scenarioObj = SCENARIO_MAP[effectiveScenario] || SCENARIOS[0];
@@ -2143,8 +2179,22 @@ export function KilnVisualizer3D({
         </Canvas>
       </div>
 
-      {/* A. Top-Left HUD: Prominent SIMULATION MODE — TEST DATA Banner + 20-Zone Clickable Strip */}
+      {/* Compact Expand trigger when mobile default hides the Test Data HUD */}
+      {isMobileViewport && !expanded && (
+        <button
+          type="button"
+          onClick={toggleExpanded}
+          aria-label="Expand 3D digital twin"
+          className="absolute top-3 right-3 z-20 inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-700/90 bg-[#0B0F17]/90 text-slate-200 hover:border-slate-500 hover:text-white cursor-pointer"
+        >
+          <Maximize2 className="w-4 h-4" />
+        </button>
+      )}
+
+      {/* A. Top-Left HUD: Prominent SIMULATION MODE — TEST DATA Banner + 20-Zone Clickable Strip (hidden on mobile default; appears when expanded or >=768px) */}
+      {(!isMobileViewport || expanded) && (
       <header
+        data-testid="sim-test-data-hud"
         className="absolute top-3 left-3 z-20 w-[min(430px,calc(100%-24px))] rounded-lg border border-slate-700/90 px-3.5 py-2.5"
         style={{ backgroundColor: 'rgba(11, 15, 23, 0.94)' }}
       >
@@ -2164,7 +2214,7 @@ export function KilnVisualizer3D({
             </span>
             <button
               type="button"
-              onClick={() => setExpanded((v) => !v)}
+              onClick={toggleExpanded}
               aria-label={expanded ? 'Exit expanded 3D view' : 'Expand 3D digital twin'}
               className="inline-flex h-7 w-7 items-center justify-center rounded border border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500 hover:text-white cursor-pointer"
             >
@@ -2267,10 +2317,16 @@ export function KilnVisualizer3D({
           </div>
         </div>
       </header>
+      )}
 
       {/* B. Top-Right Contextual Zone Information Panel + Diagnostic Soft Sensors */}
+      {(!isMobileViewport || expanded) && (
       <aside
-        className="absolute top-3 right-3 z-20 w-72 rounded-lg border border-slate-700/90 p-3 hidden md:block"
+        className={`absolute z-20 rounded-lg border border-slate-700/90 p-3 ${
+          isMobileViewport && expanded
+            ? 'top-[215px] left-3 right-3 max-h-[165px] overflow-y-auto'
+            : 'top-3 right-3 w-72'
+        }`}
         style={{ backgroundColor: 'rgba(11, 15, 23, 0.94)' }}
         aria-label="Contextual Zone Inspection and Soft Sensors"
         data-testid="sim-zone-panel"
@@ -2353,6 +2409,7 @@ export function KilnVisualizer3D({
           })}
         </div>
       </aside>
+      )}
 
       {/* C. Collapsible Bottom Simulation Testing Dock (Strictly Context B) */}
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-20 w-[min(1180px,calc(100%-16px))] flex flex-col items-center">
@@ -2369,7 +2426,11 @@ export function KilnVisualizer3D({
         {dockOpen && (
           <div
             className={`w-full rounded-lg border border-slate-700/90 ${
-              embedded && !expanded ? 'px-2.5 py-2 space-y-1.5' : 'px-3 py-2.5 space-y-2'
+              embedded && !expanded
+                ? 'px-2.5 py-2 space-y-1.5'
+                : isMobileViewport && expanded
+                  ? 'max-h-[30dvh] overflow-y-auto px-2.5 py-2 space-y-1.5'
+                  : 'px-3 py-2.5 space-y-2'
             }`}
             style={{ backgroundColor: 'rgba(11, 15, 23, 0.96)' }}
           >

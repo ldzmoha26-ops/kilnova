@@ -53,21 +53,21 @@ export function Navbar({
       className="fixed top-0 left-0 right-0 z-40 border-b border-white/[0.12] bg-[#0B0C0D]/72 backdrop-blur-xl shadow-[0_8px_28px_rgba(0,0,0,0.2)] transition-colors duration-200"
     >
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-6 px-6 lg:px-12">
-        {/* Zone 1: Supplied KILNOVA logo + Single-line architectural wordmark */}
+        {/* Zone 1: Supplied KILNOVA logo */}
         <a
-          href={isScada ? '#/operator' : '#/'}
+          href="#/"
           onClick={(e) => {
             e.preventDefault();
-            handleNavClick(isScada ? 'operator' : 'home');
+            handleNavClick('home');
           }}
-          className="inline-flex items-center gap-2.5 font-display text-lg font-semibold tracking-[0.22em] text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3B82F6]"
+          className="inline-flex items-center shrink-0 rounded-md px-1 py-1 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#3B82F6]"
         >
           <img
-            src="/assets/kilnova-logo-dark.png"
+            src="/assets/aistudio/kilnova_logo_white.png"
             alt="KILNOVA logo"
-            className="h-7 w-auto object-contain"
+            className="h-6 w-auto object-contain"
           />
-          <span>KILNOVA</span>
+          <span className="sr-only">KILNOVA</span>
         </a>
 
         {/* Zone 2: Centered original underline navigation (strictly separated Public vs Operational) */}
